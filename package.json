@@ -3,9 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "AI CV Analyzer & Matcher – Powered by Groq & Vercel",
-  "scripts": {
-    "dev": "vercel dev"
-  },
+  "scripts": {},
   "dependencies": {
     "pg": "^8.11.3"
   },
