@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI CV Analyzer & Matcher</title>
+    
+    <!-- PDF.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <!-- SheetJS CDN for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- Styling -->
+    <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+    <!-- Header Section -->
+    <header>
+        <div class="logo">
+            <span>⚡</span> CV <span>Analyzer Pro</span>
+        </div>
+        <button class="settings-trigger" id="settingsBtn">
+            ⚙️ Pengaturan API
+        </button>
+    </header>
+
+    <main>
+        <!-- Settings Panel (Hidden by default) -->
+        <section class="settings-panel" id="settingsPanel">
+            <h3 class="card-title">⚙️ Konfigurasi Groq API</h3>
+            <div class="settings-grid">
+                <div class="form-group">
+                    <label for="apiKeyInput">Groq API Key</label>
+                    <input type="password" id="apiKeyInput" class="form-control" placeholder="gsk_...">
+                    <small style="color: var(--text-dark); margin-top: 0.25rem;">
+                        API Key disimpan secara aman di browser Anda dan hanya digunakan untuk memanggil endpoint Groq.
+                    </small>
+                </div>
+                <div class="form-group">
+                    <label for="modelSelect">Model AI</label>
+                    <select id="modelSelect" class="form-control" disabled>
+                        <option value="llama-3.3-70b-versatile" selected>Llama 3.3 70B Versatile (Rekomendasi)</option>
+                    </select>
+                    <small style="color: var(--text-dark); margin-top: 0.25rem;">
+                        Model default diatur melalui backend config.php.
+                    </small>
+                </div>
+            </div>
+        </section>
+
+        <!-- Mode Tab Switcher -->
+        <div class="tabs-container">
+            <div class="tabs">
+                <button class="tab-btn active" data-mode="single">
+                    👤 Analisis Tunggal
+                </button>
+                <button class="tab-btn" data-mode="bulk">
+                    👥 Pemindaian Massal (Bulk)
+                </button>
+                <button class="tab-btn" data-mode="history">
+                    📜 Riwayat Analisis
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Workspace Grid -->
+        <div class="workspace-grid">
+            
+            <!-- Left Panel: Input & Files -->
+            <div class="glass-card">
+                <h3 class="card-title">📁 Unggah Berkas</h3>
+                
+                <!-- File Dropzone -->
+                <div class="dropzone" id="dropzone">
+                    <input type="file" id="fileInput" accept="application/pdf" style="display: none;">
+                    <div class="dropzone-icon">📥</div>
+                    <div class="dropzone-text">Drag & drop <strong>file CV Anda</strong> atau klik untuk memilih</div>
+                    <div class="dropzone-subtext">Hanya menerima format PDF (Maksimal 10MB)</div>
+                </div>
+
+                <!-- Google Drive Input -->
+                <div class="gdrive-container" style="margin-top: 1rem;">
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input type="text" id="gdriveInput" class="form-control" placeholder="Atau tempel link Google Drive..." style="flex: 1; font-size: 0.85rem; padding: 0.6rem 0.8rem;">
+                        <button type="button" class="btn-secondary" id="btnGDriveFetch" style="padding: 0.6rem 1rem; font-size: 0.85rem; border-radius: 10px;">Tambah</button>
+                    </div>
+                    <small style="color: var(--text-dark); display: block; margin-top: 0.25rem; font-size: 0.75rem;">
+                        *Pastikan setelan berbagi: "Siapa saja yang memiliki link dapat melihat".
+                    </small>
+                </div>
+
+                <!-- Selected Files List -->
+                <div class="file-list" id="fileList"></div>
+
+                <!-- Job Description Input -->
+                <div class="jd-container">
+                    <h3 class="card-title" style="margin-bottom: 0.75rem;">💼 Deskripsi Pekerjaan (Opsional)</h3>
+                    <textarea id="jdText" class="form-control textarea-control" placeholder="Tempel kriteria pekerjaan (Job Description) di sini untuk menganalisis kecocokan ATS..."></textarea>
+                </div>
+
+                <!-- Submit Button -->
+                <button class="btn-primary" id="btnAnalyze" disabled>
+                    🚀 Mulai Analisis CV
+                </button>
+            </div>
+
+            <!-- Right Panel: Results Viewport -->
+            <div class="glass-card" style="min-height: 400px; display: flex; flex-direction: column;">
+                
+                <!-- 1. Empty State -->
+                <div class="empty-state" id="emptyState">
+                    <div class="empty-icon">📊</div>
+                    <h3>Belum Ada Data yang Dianalisis</h3>
+                    <p style="font-size: 0.9rem; margin-top: 0.5rem; max-width: 320px;">
+                        Silakan unggah CV Anda dan klik tombol Analisis untuk melihat skor kecocokan ATS serta detail perbaikannya.
+                    </p>
+                </div>
+
+                <!-- 2. Loading State -->
+                <div class="loader-container" id="loaderContainer">
+                    <div class="spinner"></div>
+                    <h3 class="loader-text" id="loaderTitle">Mengekstrak PDF...</h3>
+                    <p class="loader-subtext" id="loaderProgress">NamaFile.pdf</p>
+                </div>
+
+                <!-- 3. Single Result View -->
+                <div class="result-section" id="singleResult">
+                    <div class="result-header">
+                        <!-- Score dial -->
+                        <div class="score-circle-wrapper">
+                            <svg class="score-svg" viewBox="0 0 120 120">
+                                <circle class="score-bg" cx="60" cy="60" r="50"></circle>
+                                <circle class="score-progress" cx="60" cy="60" r="50"></circle>
+                                <defs>
+                                    <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="var(--primary)"></stop>
+                                        <stop offset="100%" stop-color="var(--accent)"></stop>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                            <div class="score-text-val">
+                                <span id="resScoreVal">0</span>
+                                <span class="score-label">Score</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Candidate Header Info -->
+                        <div class="candidate-summary">
+                            <h2 id="resCandidateName">Nama Kandidat</h2>
+                            <div class="candidate-meta" id="resContact">
+                                <!-- Contact items will be injected here -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Summary & Insights -->
+                    <div class="analysis-blocks">
+                        <div class="detail-card summary-card">
+                            <h3 style="color: var(--primary);">📝 Ringkasan Kecocokan</h3>
+                            <p id="resSummary">Ringkasan analisis akan muncul di sini...</p>
+                        </div>
+
+                        <div class="grid-2col">
+                            <div class="detail-card strengths">
+                                <h3>✅ Kelebihan CV</h3>
+                                <ul class="bullet-list" id="resStrengths"></ul>
+                            </div>
+                            <div class="detail-card gaps">
+                                <h3>⚠️ Celah & Kekurangan</h3>
+                                <ul class="bullet-list" id="resGaps"></ul>
+                            </div>
+                        </div>
+
+                        <div class="detail-card suggestions-card">
+                            <h3 style="color: var(--primary);">💡 Saran Perbaikan ATS</h3>
+                            <ul class="bullet-list" id="resSuggestions"></ul>
+                        </div>
+
+                        <div class="detail-card">
+                            <h3 style="color: var(--text-main);">🔍 Pencocokan Kata Kunci (Keywords)</h3>
+                            <div class="skills-grid">
+                                <div class="skill-category">
+                                    <h4>Matched Skills</h4>
+                                    <div class="badges-wrap" id="resSkillsMatched"></div>
+                                </div>
+                                <div class="skill-category">
+                                    <h4>Additional Skills</h4>
+                                    <div class="badges-wrap" id="resSkillsAdditional"></div>
+                                </div>
+                                <div class="skill-category">
+                                    <h4>Missing Skills</h4>
+                                    <div class="badges-wrap" id="resSkillsMissing"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Bulk Result View -->
+                <div class="bulk-result-section" id="bulkResult">
+                    <div class="bulk-actions">
+                        <h3 class="card-title" style="margin-bottom: 0;">📊 Tabel Perbandingan</h3>
+                        <button class="btn-secondary" id="btnExport" disabled>
+                            📥 Ekspor Excel
+                        </button>
+                    </div>
+
+                    <!-- Bulk Processing Queue Statuses -->
+                    <div style="margin-bottom: 1.5rem;" id="bulkQueueList">
+                        <!-- Queue items injected here -->
+                    </div>
+
+                    <!-- Ranking Table -->
+                    <div class="bulk-table-container">
+                        <table class="bulk-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Nama / File</th>
+                                    <th>ATS Score</th>
+                                    <th>Status Fit</th>
+                                    <th>Pengalaman</th>
+                                    <th>Keahlian Utama</th>
+                                    <th>Ringkasan Singkat</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bulkTableBody">
+                                <!-- Data rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 5. History View -->
+                <div class="history-section" id="historyResult" style="display: none;">
+                    <div class="bulk-actions">
+                        <h3 class="card-title" style="margin-bottom: 0;">📜 Riwayat Hasil Analisis</h3>
+                        <button class="btn-secondary" id="btnClearHistory" style="border-color: var(--danger); color: var(--danger);">
+                            🗑️ Hapus Semua Riwayat
+                        </button>
+                    </div>
+                    <div class="bulk-table-container">
+                        <table class="bulk-table">
+                            <thead>
+                                <tr>
+                                    <th>Tanggal</th>
+                                    <th>Nama Kandidat / File</th>
+                                    <th>Mode</th>
+                                    <th>ATS Score</th>
+                                    <th>Detail</th>
+                                    <th>Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historyTableBody">
+                                <!-- History rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- App Logic Script -->
+    <script src="assets/js/app.js"></script>
+</body>
+</html>

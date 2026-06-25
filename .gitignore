@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Environment files (jangan commit ke Git!)
+.env
+.env.local
+.env.production.local
+.env.development.local
+
+# SQLite database (tidak digunakan di Vercel)
+api/database.sqlite
+
+# Vercel build output
+.vercel/
+
+# OS files
+.DS_Store
+Thumbs.db
